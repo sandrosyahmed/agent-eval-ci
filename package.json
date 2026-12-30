@@ -1,0 +1,31 @@
+{
+  "name": "agent-eval-ci",
+  "version": "1.0.0",
+  "description": "Zero-dependency prompt & tool-call regression testing harness for AI agents in CI/CD.",
+  "type": "module",
+  "bin": {
+    "agent-eval-ci": "./bin/agent-eval-ci.mjs"
+  },
+  "exports": {
+    ".": "./src/evaluator.mjs",
+    "./reporter": "./src/reporter.mjs"
+  },
+  "scripts": {
+    "test": "node --test",
+    "demo:eval": "node ./bin/agent-eval-ci.mjs eval ./examples/suite.json ./examples/baseline-traces.json",
+    "demo:diff": "node ./bin/agent-eval-ci.mjs diff ./examples/suite.json ./examples/baseline-traces.json ./examples/candidate-traces.json --format markdown"
+  },
+  "keywords": [
+    "ai-evals",
+    "llm-testing",
+    "ai-agents",
+    "tool-calling",
+    "ci-cd",
+    "regression-testing"
+  ],
+  "author": "sandrosyahmed",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

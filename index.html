@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>agent-eval-ci — AI Agent Regression Diff Viewer</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0d1117; color: #e6edf3; }
+      .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 20px; }
+      header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; border-bottom: 1px solid #21262d; padding-bottom: 20px; }
+      .badge { display: inline-block; font-size: 11px; padding: 3px 10px; border-radius: 999px; background: #1f2937; color: #a371f7; border: 1px solid #8957e5; margin-bottom: 8px; }
+      h1 { margin: 0; font-size: 28px; }
+      p.sub { margin: 6px 0 0; color: #8b949e; font-size: 14px; }
+      button.primary { background: #238636; color: #fff; border: 1px solid #2ea043; border-radius: 8px; padding: 9px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+      .status { margin-top: 20px; border-radius: 12px; padding: 14px 18px; border: 1px solid #21262d; background: #161b22; display: flex; justify-content: space-between; align-items: center; }
+      .status.fail { border-left: 4px solid #f85149; }
+      .status.pass { border-left: 4px solid #3fb950; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+      @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+      .panel { background: #161b22; border: 1px solid #21262d; border-radius: 12px; padding: 14px; }
+      textarea, pre { width: 100%; min-height: 250px; margin: 0; padding: 12px; border-radius: 8px; background: #0d1117; color: #e6edf3; border: 1px solid #21262d; font-family: ui-monospace, monospace; font-size: 12px; overflow: auto; }
+      .label { font-size: 12px; color: #8b949e; margin-bottom: 8px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <span class="badge">AI Evals · CI/CD Regression Gate</span>
+          <h1>agent-eval-ci</h1>
+          <p class="sub">Compare baseline vs candidate AI agent traces, detect tool-calling or SLA regressions, and generate GitHub PR diff comments.</p>
+        </div>
+        <button id="copyBtn" class="primary">Copy PR Markdown Table</button>
+      </header>
+
+      <div id="statusBar" class="status"></div>
+
+      <div class="grid">
+        <div class="panel">
+          <div class="label">Eval Suite JSON</div>
+          <textarea id="suiteBox"></textarea>
+        </div>
+        <div class="panel">
+          <div class="label">Candidate Traces JSON (edit to fix/break cases live)</div>
+          <textarea id="candBox"></textarea>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top: 16px;">
+        <div class="label">Generated GitHub PR Comment Markdown</div>
+        <pre id="mdBox"></pre>
+      </div>
+    </div>
+
+    <script type="module">
+      import { compareRuns, evaluateSuite } from "./src/evaluator.mjs";
+      import { formatDiffMarkdown } from "./src/reporter.mjs";
+
+      const suiteBox = document.getElementById("suiteBox");
+      const candBox = document.getElementById("candBox");
+      const mdBox = document.getElementById("mdBox");
+      const statusBar = document.getElementById("statusBar");
+      const copyBtn = document.getElementById("copyBtn");
+      let baselineTraces = [];
+
+      async function init() {
+        const [s, b, c] = await Promise.all([
+          fetch("./examples/suite.json").then((r) => r.text()),
+          fetch("./examples/baseline-traces.json").then((r) => r.json()),
+          fetch("./examples/candidate-traces.json").then((r) => r.text()),
+        ]);
+        suiteBox.value = s;
+        baselineTraces = b;
+        candBox.value = c;
+        render();
+      }
+
+      function render() {
+        try {
+          const suite = JSON.parse(suiteBox.value);
+          const cand = JSON.parse(candBox.value);
+          const baseEval = evaluateSuite(suite, baselineTraces);
+          const candEval = evaluateSuite(suite, cand);
+          const diff = compareRuns(baseEval, candEval);
+          statusBar.className = `status ${diff.hasRegression ? "fail" : "pass"}`;
+          statusBar.innerHTML = `<strong>${diff.hasRegression ? "REGRESSION DETECTED" : "PASS — No Regressions"}</strong><span>Pass Rate: ${diff.candidate.passRate}% (${diff.passRateDelta >= 0 ? "+" : ""}${diff.passRateDelta}%) · Avg Latency: ${diff.candidate.avgLatencyMs}ms (${diff.latencyDeltaPct >= 0 ? "+" : ""}${diff.latencyDeltaPct}%)</span>`;
+          mdBox.textContent = formatDiffMarkdown(diff);
+        } catch (err) {
+          statusBar.className = "status fail";
+          statusBar.textContent = `JSON Error: ${err.message}`;
+        }
+      }
+
+      suiteBox.addEventListener("input", render);
+      candBox.addEventListener("input", render);
+      copyBtn.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(mdBox.textContent);
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => (copyBtn.textContent = "Copy PR Markdown Table"), 1500);
+      });
+      init();
+    </script>
+  </body>
+</html>
